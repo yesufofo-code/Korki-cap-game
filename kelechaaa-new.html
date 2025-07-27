@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Korki Cap Game (ከለቻ የቆርኪ ጨዋታ)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Custom styles for better readability and bar atmosphere */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a202c; /* Dark background for bar theme */
+            color: #e2e8f0; /* Light text color */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow-y: auto; /* Allow scrolling on smaller screens */
+        }
+        .game-container {
+            width: 100%;
+            max-width: 1200px; /* Max width for larger screens */
+            padding: 1rem;
+            box-sizing: border-box;
+            flex-direction: column; /* Keep flex-direction for column layout */
+            gap: 1.5rem;
+            /* Initially hidden with display: none */
+            display: none; /* Changed from opacity/visibility for robust hiding */
+            opacity: 0; /* Still use for transition effect when shown */
+            visibility: hidden; /* Still use for transition effect when shown */
+            transition: opacity 0.5s ease;
+        }
+        .game-container.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        .player-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); /* Responsive grid */
+            gap: 1rem;
+        }
+        .player-card {
+            background-color: #2d3748; /* Slightly lighter dark for cards */
+            border-radius: 0.75rem; /* Rounded corners */
+            padding: 1rem;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s, background-color 0.2s;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 150px; /* Ensure cards have some height */
+        }
+        .player-card.winner {
+            background-color: #48bb78; /* Green for winner */
+            transform: scale(1.03);
+            box-shadow: 0 0 20px rgba(72, 187, 120, 0.7); /* Glowing effect */
+            animation: pulse 1.5s infinite alternate; /* Pulsing animation */
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 10px rgba(72, 187, 120, 0.5); }
+            100% { box-shadow: 0 0 30px rgba(72, 187, 120, 1); }
+        }
+        .player-name-input {
+            background-color: #4a5568;
+            color: #48bb78; /* Changed to green for "ቁ-" */
+            border: none;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            width: 100%;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.875rem; /* text-3xl for bigger font */
+            margin-bottom: 0.5rem;
+        }
+        .player-numbers {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+        .player-number {
+            background-color: #4a5568;
+            color: #e2e8f0;
+            font-size: 2.25rem; /* text-4xl */
+            font-weight: bold;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 0.5rem;
+        }
+        .control-button {
+            @apply bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-300 ease-in-out transform hover:scale-105;
+        }
+        /* Removed .draw-input as it's no longer needed */
+        .winner-popup {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .winner-popup.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        .winner-content {
+            background-color: #2d3748;
+            border-radius: 1rem;
+            padding: 3rem;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(72, 187, 120, 0.9);
+            border: 5px solid #48bb78;
+            animation: popIn 0.5s ease-out;
+            max-width: 80%; /* Limit width for toasts */
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            80% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .winner-text {
+            font-size: 4rem; /* text-6xl */
+            font-weight: bold;
+            color: #48bb78;
+            margin-bottom: 1rem;
+            text-shadow: 0 0 15px rgba(72, 187, 120, 0.8);
+        }
+        .winner-names {
+            font-size: 2.5rem; /* text-5xl */
+            color: #e2e8f0;
+            font-weight: bold;
+            margin-bottom: 1rem;
+        }
+        .winner-toast {
+            font-size: 1.5rem;
+            color: #cbd5e0;
+            margin-top: 1rem;
+            min-height: 3rem; /* Reserve space for toast/loading */
+        }
+        .login-modal, .message-modal { /* New login modal and existing message modal */
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9); /* Darker background for login */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000; /* Higher z-index for login modal */
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .login-modal.show, .message-modal.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        .login-content, .message-content {
+            background-color: #2d3748;
+            border-radius: 1rem;
+            padding: 2rem;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            max-width: 90%;
+            width: 400px; /* Fixed width for login modal */
+        }
+        .login-input {
+            @apply bg-gray-700 text-white p-3 rounded-lg w-full mb-4 text-lg;
+        }
+        /* Print specific styles */
+        @media print {
+            body {
+                background-color: #fff;
+                color: #000;
+                min-height: auto;
+                display: block;
+            }
+            .game-container, .controls-section, .draw-section, .winner-popup, .message-modal, .login-modal, .player-count-toggle {
+                display: none !important; /* Hide everything except player cards for printing */
+            }
+            .player-cards-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+                gap: 1.5rem;
+                page-break-after: always;
+            }
+            .player-card {
+                background-color: #f0f0f0;
+                color: #000;
+                border: 1px solid #ccc;
+                box-shadow: none;
+                transform: none;
+                animation: none;
+            }
+            .player-card.winner { /* Ensure winner highlight doesn't show in print */
+                background-color: #f0f0f0;
+                box-shadow: none;
+                animation: none;
+            }
+            .player-name-input {
+                background-color: transparent;
+                color: #000;
+                border: none;
+                font-size: 1.25rem;
+            }
+            .player-numbers {
+                gap: 0.75rem;
+            }
+            .player-number {
+                background-color: #e0e0e0;
+                color: #000;
+                font-size: 2.5rem;
+                width: 70px;
+                height: 70px;
+            }
+            h1 {
+                display: block;
+                text-align: center;
+                color: #000;
+                margin-bottom: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Modal - Appears on page load -->
+    <div id="loginModal" class="login-modal show">
+        <div class="login-content">
+            <h2 class="text-4xl font-bold mb-6 text-blue-400">Korki Game Login</h2>
+            <input type="password" id="loginPasswordInput" placeholder="Enter Admin Password" class="login-input">
+            <button id="loginButton" class="control-button bg-blue-600 hover:bg-blue-700 w-full">Login</button>
+        </div>
+    </div>
+
+    <div id="gameContainer" class="game-container">
+        <h1 class="text-5xl md:text-6xl font-extrabold text-center text-blue-400 mb-6 drop-shadow-lg">Korki Cap Game (ከለቻ የቆርኪ ጨዋታ)</h1>
+
+        <!-- Player Count Toggle -->
+        <div class="player-count-toggle flex justify-center gap-4 mb-6">
+            <button id="toggle6Players" class="control-button bg-purple-600 hover:bg-purple-700">6 Players (4 Numbers)</button>
+            <button id="toggle8Players" class="control-button bg-purple-600 hover:bg-purple-700">8 Players (3 Numbers)</button>
+            <button id="toggle12Players" class="control-button bg-purple-600 hover:bg-purple-700">12 Players (2 Numbers)</button>
+        </div>
+
+        <!-- Player Cards Section -->
+        <div id="playerCardsGrid" class="player-cards-grid">
+            <!-- Player cards will be dynamically inserted here by JavaScript -->
+        </div>
+
+        <!-- Game Controls and Draw Section -->
+        <div class="draw-section flex flex-col items-center gap-4 w-full md:w-auto">
+            <button id="randomCapButton" class="control-button bg-gray-600 hover:bg-gray-700 w-full md:w-auto">Draw Random Cap</button>
+        </div>
+
+        <div class="controls-section flex flex-col md:flex-row justify-center items-center gap-6 mt-8">
+            <div class="flex flex-wrap justify-center gap-4">
+                <button id="shuffleButton" class="control-button bg-green-600 hover:bg-green-700">Shuffle Numbers</button>
+                <button id="newGameButton" class="control-button bg-red-600 hover:bg-red-700">New Game</button>
+                <button id="resetButton" class="control-button bg-yellow-600 hover:bg-yellow-700">Reset Draw</button>
+                <button id="printButton" class="control-button bg-indigo-600 hover:bg-indigo-700">Print Cards</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Winner Popup -->
+    <div id="winnerPopup" class="winner-popup">
+        <div class="winner-content">
+            <div class="winner-text">WINNER!</div>
+            <div id="winnerNames" class="winner-names"></div>
+            <div id="winnerToast" class="winner-toast"></div>
+            <button id="generateToastButton" class="control-button bg-purple-600 hover:bg-purple-700 mt-4">Generate Winner's Toast ✨</button>
+        </div>
+    </div>
+
+    <!-- Custom Message Modal -->
+    <div id="messageModal" class="message-modal">
+        <div class="message-content">
+            <h2 id="messageTitle" class="text-3xl font-bold mb-4 text-blue-400"></h2>
+            <p id="messageText" class="text-lg mb-6"></p>
+            <button id="messageCloseButton" class="control-button bg-blue-600 hover:bg-blue-700 w-full">OK</button>
+        </div>
+    </div>
+
+    <script>
+        // Game configuration
+        const MIN_NUMBER = 1;
+        const MAX_NUMBER = 24;
+        const ADMIN_PASSWORD = "korkiadmin"; // Admin password for initial login
+        const SHUFFLE_ANIMATION_DURATION = 2000; // milliseconds (2 seconds)
+
+        // DOM elements
+        const loginModal = document.getElementById('loginModal');
+        const loginPasswordInput = document.getElementById('loginPasswordInput');
+        const loginButton = document.getElementById('loginButton');
+        const gameContainer = document.getElementById('gameContainer'); // Reference to the main game container
+
+        const playerCardsGrid = document.getElementById('playerCardsGrid');
+        const shuffleButton = document.getElementById('shuffleButton');
+        const newGameButton = document.getElementById('newGameButton');
+        const resetButton = document.getElementById('resetButton');
+        const printButton = document.getElementById('printButton');
+        const randomCapButton = document.getElementById('randomCapButton'); // Now the primary draw button
+        const winnerPopup = document.getElementById('winnerPopup');
+        const winnerNamesDisplay = document.getElementById('winnerNames');
+        const winnerToastDisplay = document.getElementById('winnerToast');
+        const generateToastButton = document.getElementById('generateToastButton');
+        const toggle6PlayersButton = document.getElementById('toggle6Players');
+        const toggle8PlayersButton = document.getElementById('toggle8Players');
+        const toggle12PlayersButton = document.getElementById('toggle12Players');
+        const messageModal = document.getElementById('messageModal');
+        const messageTitle = document.getElementById('messageTitle');
+        const messageText = document.getElementById('messageText');
+        const messageCloseButton = document.getElementById('messageCloseButton');
+
+        // Game state variables
+        let players = [];
+        let currentPlayerCount = 8; // Default to 8 players, will be set on login
+        let numbersPerPlayer = 3;   // Default for 8 players, will be set on login
+        let drawnNumbers = new Set(); // Keep track of drawn numbers to prevent re-drawing
+        let winnerPopupTimeout;
+        let lastWinningPlayers = []; // Store last winners for toast generation
+        let lastDrawnNumber = null; // Store last drawn number for toast generation
+
+        // Tone.js setup for shuffle sound
+        let shuffleSynth;
+        let shuffleAnimationIntervals = []; // Global array to hold animation intervals for cleanup
+
+        /**
+         * Initializes the game by setting up the login screen.
+         * Actual game initialization happens after successful login.
+         */
+        function initializeGame() {
+            console.log("Initializing game: Showing login modal.");
+            loginModal.classList.add('show');
+            // Prevent scrolling on body while login modal is active
+            document.body.style.overflow = 'hidden';
+
+            // Add event listener for login button
+            loginButton.addEventListener('click', handleLogin);
+            loginPasswordInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    handleLogin();
+                }
+            });
+        }
+
+        /**
+         * Handles the login attempt.
+         */
+        function handleLogin() {
+            console.log("Attempting login...");
+            if (loginPasswordInput.value === ADMIN_PASSWORD) {
+                console.log("Login successful!");
+                loginModal.classList.remove('show'); // Hide login modal
+                gameContainer.style.display = 'flex'; // Make game container a flexbox
+                gameContainer.classList.add('show'); // Show main game container with transition
+                document.body.style.overflow = 'auto'; // Re-enable body scrolling
+
+                // FIX: Call setupShuffleSound BEFORE setPlayerCount, as setPlayerCount calls shuffleNumbers
+                setupShuffleSound(); 
+
+                // Now, initialize the actual game components
+                // Set initial player count and numbers per player after login
+                // Default to 8 players, but if a saved preference exists, it will override
+                const savedPlayerCount = parseInt(localStorage.getItem('korkiPlayerCount')) || 8;
+                setPlayerCount(savedPlayerCount); // This will also call loadPlayerNames, renderPlayerCards, shuffleNumbers
+                
+                addEventListeners();
+                // shuffleNumbers() is now called by setPlayerCount
+                showMessageModal('Welcome to Korki!', 'Game ready! Choose player count, shuffle numbers, or draw a cap!');
+
+            } else {
+                console.log("Login failed: Incorrect password.");
+                showMessageModal('Login Failed', 'Incorrect password! Please try again.');
+                loginPasswordInput.value = ''; // Clear password input
+            }
+        }
+
+        /**
+         * Sets up the Tone.js synthesizer for the shuffle sound.
+         */
+        function setupShuffleSound() {
+            // Create a simple synth
+            shuffleSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "triangle" },
+                envelope: {
+                    attack: 0.01,
+                    decay: 0.1,
+                    sustain: 0.05,
+                    release: 0.1
+                }
+            }).toDestination();
+            console.log("shuffleSynth initialized:", shuffleSynth); // Debugging log
+        }
+
+        /**
+         * Plays a short shuffle sound.
+         */
+        function playShuffleSound() {
+            console.log("playShuffleSound called. shuffleSynth:", shuffleSynth); // Debugging log
+            if (!shuffleSynth) { // Defensive check
+                console.warn("shuffleSynth is not initialized. Cannot play sound.");
+                return;
+            }
+            if (Tone.context.state !== 'running') {
+                Tone.start(); // Start audio context if not already running (required for user interaction)
+            }
+            // Play a quick arpeggio or chord to simulate a shuffle
+            shuffleSynth.triggerAttackRelease(["C4", "E4", "G4"], "8n");
+        }
+
+
+        /**
+         * Adds all necessary event listeners to buttons and input fields.
+         */
+        function addEventListeners() {
+            shuffleButton.addEventListener('click', () => {
+                playShuffleSound(); // Play sound before shuffling
+                shuffleNumbers();
+            });
+            resetButton.addEventListener('click', resetDraw); // Event listener for Reset Draw button
+            newGameButton.addEventListener('click', newGame);
+            printButton.addEventListener('click', printPlayerCards);
+            randomCapButton.addEventListener('click', drawRandomCap);
+            toggle6PlayersButton.addEventListener('click', () => setPlayerCount(6));
+            toggle8PlayersButton.addEventListener('click', () => setPlayerCount(8));
+            toggle12PlayersButton.addEventListener('click', () => setPlayerCount(12));
+            winnerPopup.addEventListener('click', hideWinnerPopup); // Hide popup on click
+            generateToastButton.addEventListener('click', generateWinnerToast);
+            messageCloseButton.addEventListener('click', hideMessageModal);
+        }
+
+        /**
+         * Displays a custom message modal.
+         * @param {string} title - The title of the message.
+         * @param {string} message - The message text.
+         */
+        function showMessageModal(title, message) {
+            messageTitle.textContent = title;
+            messageText.textContent = message;
+            messageModal.classList.add('show');
+        }
+
+        /**
+         * Hides the custom message modal.
+         */
+        function hideMessageModal() {
+            messageModal.classList.remove('show');
+        }
+
+        /**
+         * Sets the number of players for the game and re-renders cards.
+         * @param {number} count - The desired number of players (6, 8 or 12).
+         */
+        function setPlayerCount(count) {
+            if (currentPlayerCount === count) return; // No change needed
+
+            currentPlayerCount = count;
+            // Update numbersPerPlayer based on count
+            if (count === 6) {
+                numbersPerPlayer = 4;
+            } else if (count === 8) {
+                numbersPerPlayer = 3;
+            } else if (count === 12) {
+                numbersPerPlayer = 2;
+            }
+            localStorage.setItem('korkiPlayerCount', currentPlayerCount); // Save preference
+
+            players = []; // Clear existing players
+            loadPlayerNames(); // Load names for the new player count
+            renderPlayerCards();
+            resetDraw(false); // Reset draw state without showing message
+            shuffleNumbers(); // Assign new numbers immediately
+        }
+
+        /**
+         * Loads player names from localStorage or initializes them.
+         */
+        function loadPlayerNames() {
+            const savedNames = JSON.parse(localStorage.getItem(`korkiPlayerNames_${currentPlayerCount}`)) || [];
+            players = [];
+            for (let i = 0; i < currentPlayerCount; i++) {
+                players.push({
+                    id: i,
+                    // Changed default player name prefix from "Player" to "ቁ-"
+                    name: savedNames[i] || `ቁ-${i + 1}`,
+                    numbers: []
+                });
+            }
+        }
+
+        /**
+         * Saves current player names to localStorage.
+         */
+        function savePlayerNames() {
+            const namesToSave = players.map(p => p.name);
+            localStorage.setItem(`korkiPlayerNames_${currentPlayerCount}`, JSON.stringify(namesToSave));
+        }
+
+        /**
+         * Renders (or re-renders) all player cards in the grid.
+         */
+        function renderPlayerCards() {
+            console.log("renderPlayerCards called.");
+            playerCardsGrid.innerHTML = ''; // Clear existing cards
+            players.forEach(player => {
+                const card = document.createElement('div');
+                card.id = `player-card-${player.id}`;
+                card.className = 'player-card';
+                // Check player.numbers here
+                console.log(`Rendering Player ${player.id}. Numbers:`, player.numbers);
+                card.innerHTML = `
+                    <input type="text" value="${player.name}" data-player-id="${player.id}" class="player-name-input" />
+                    <div class="player-numbers">
+                        ${player.numbers.map(num => `<span class="player-number">${num}</span>`).join('')}
+                    </div>
+                `;
+                playerCardsGrid.appendChild(card);
+
+                // Add event listener for name input changes
+                const nameInput = card.querySelector('.player-name-input');
+                nameInput.addEventListener('change', (e) => {
+                    const id = parseInt(e.target.dataset.playerId);
+                    players[id].name = e.target.value;
+                    savePlayerNames();
+                });
+            });
+            console.log("renderPlayerCards finished.");
+        }
+
+        /**
+         * Starts the blinking animation for all player cards.
+         */
+        function startShuffleAnimation() {
+            // Clear any existing animations first
+            stopShuffleAnimation();
+
+            players.forEach(player => {
+                const card = document.getElementById(`player-card-${player.id}`);
+                if (card) {
+                    // Ensure the player-numbers div exists
+                    let playerNumbersDiv = card.querySelector('.player-numbers');
+                    if (!playerNumbersDiv) {
+                        playerNumbersDiv = document.createElement('div');
+                        playerNumbersDiv.className = 'player-numbers';
+                        card.appendChild(playerNumbersDiv);
+                    }
+                    playerNumbersDiv.innerHTML = ''; // Clear existing numbers for animation
+
+                    for(let i = 0; i < numbersPerPlayer; i++) {
+                        const newSpan = document.createElement('span');
+                        newSpan.className = 'player-number';
+                        newSpan.textContent = Math.floor(Math.random() * (MAX_NUMBER - MIN_NUMBER + 1)) + MIN_NUMBER; // Initial random number
+                        playerNumbersDiv.appendChild(newSpan);
+
+                        const intervalId = setInterval(() => {
+                            newSpan.textContent = Math.floor(Math.random() * (MAX_NUMBER - MIN_NUMBER + 1)) + MIN_NUMBER;
+                        }, 100); // Change number every 100ms
+                        shuffleAnimationIntervals.push(intervalId);
+                    }
+                }
+            });
+        }
+
+        /**
+         * Stops all ongoing shuffle animations.
+         */
+        function stopShuffleAnimation() {
+            shuffleAnimationIntervals.forEach(intervalId => clearInterval(intervalId));
+            shuffleAnimationIntervals = []; // Clear the array
+        }
+
+        /**
+         * Shuffles numbers and assigns them to players with animation.
+         */
+        function shuffleNumbers() {
+            playShuffleSound(); // Play sound before shuffling
+
+            // Disable buttons during shuffle animation
+            shuffleButton.disabled = true;
+            randomCapButton.disabled = true;
+            toggle6PlayersButton.disabled = true;
+            toggle8PlayersButton.disabled = true;
+            toggle12PlayersButton.disabled = true;
+
+
+            // 1. Start the visual animation
+            startShuffleAnimation();
+
+            // 2. Prepare the actual numbers (but don't render them yet)
+            const allNumbers = Array.from({ length: MAX_NUMBER - MIN_NUMBER + 1 }, (_, i) => MIN_NUMBER + i);
+            for (let i = allNumbers.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [allNumbers[i], allNumbers[j]] = [allNumbers[j], allNumbers[i]];
+            }
+
+            players.forEach(player => player.numbers = []); // Clear old numbers
+            let numIndex = 0;
+            for (let i = 0; i < currentPlayerCount; i++) {
+                for (let j = 0; j < numbersPerPlayer; j++) {
+                    if (numIndex < allNumbers.length) {
+                        players[i].numbers.push(allNumbers[numIndex++]);
+                    }
+                }
+                players[i].numbers.sort((a, b) => a - b); // Sort numbers for display
+            }
+
+            // 3. Set a timeout to stop the animation and render the final numbers
+            setTimeout(() => {
+                stopShuffleAnimation(); // Stop the blinking
+                renderPlayerCards(); // Render the actual shuffled numbers
+                showMessageModal('Numbers Shuffled!', `New numbers have been assigned for ${currentPlayerCount} players.`);
+
+                // Re-enable buttons after shuffle animation
+                shuffleButton.disabled = false;
+                randomCapButton.disabled = false;
+                toggle6PlayersButton.disabled = false;
+                toggle8PlayersButton.disabled = false;
+                toggle12PlayersButton.disabled = false;
+
+            }, SHUFFLE_ANIMATION_DURATION); // Animation duration
+        }
+
+        /**
+         * Handles drawing a cap number (now only random).
+         */
+        function drawRandomCap() { // Renamed from drawCap to reflect only random draw
+            const availableNumbers = Array.from({ length: MAX_NUMBER - MIN_NUMBER + 1 }, (_, i) => MIN_NUMBER + i)
+                                        .filter(num => !drawnNumbers.has(num));
+
+            if (availableNumbers.length === 0) {
+                showMessageModal('Game Over', 'All numbers have been drawn! Start a new game.');
+                return;
+            }
+
+            const randomIndex = Math.floor(Math.random() * availableNumbers.length);
+            const randomCap = availableNumbers[randomIndex];
+            processDrawnNumber(randomCap);
+        }
+
+        /**
+         * Processes a drawn number, highlights winners, and shows popup.
+         * @param {number} number - The number that was drawn.
+         */
+        function processDrawnNumber(number) {
+            // Unhighlight all cards from previous draws
+            players.forEach(player => {
+                const card = document.getElementById(`player-card-${player.id}`);
+                if (card) {
+                    card.classList.remove('winner');
+                }
+            });
+
+            drawnNumbers.add(number); // Add to drawn set
+            lastDrawnNumber = number; // Store for toast generation
+
+            let winningPlayers = [];
+            players.forEach(player => {
+                if (player.numbers.includes(number)) {
+                    winningPlayers.push(player);
+                    const card = document.getElementById(`player-card-${player.id}`);
+                    if (card) {
+                        card.classList.add('winner');
+                    }
+                }
+            });
+
+            lastWinningPlayers = winningPlayers; // Store for toast generation
+
+            if (winningPlayers.length > 0) {
+                const winnerNames = winningPlayers.map(p => p.name).join(' & ');
+                winnerNamesDisplay.textContent = winnerNames;
+                winnerPopup.querySelector('.winner-text').textContent = 'WINNER!';
+                generateToastButton.style.display = 'block'; // Show toast button
+            } else {
+                winnerNamesDisplay.textContent = `No winner for ${number}.`;
+                winnerPopup.querySelector('.winner-text').textContent = `Drawn: ${number}`;
+                generateToastButton.style.display = 'none'; // Hide toast button if no winner
+            }
+            winnerToastDisplay.textContent = ''; // Clear previous toast
+            showWinnerPopup();
+        }
+
+        /**
+         * Displays the winner popup.
+         */
+        function showWinnerPopup() {
+            clearTimeout(winnerPopupTimeout); // Clear any existing timeout
+            winnerPopup.classList.add('show');
+            winnerPopupTimeout = setTimeout(() => {
+                hideWinnerPopup();
+            }, 10000); // Popup stays for 10 seconds
+        }
+
+        /**
+         * Hides the winner popup.
+         */
+        function hideWinnerPopup() {
+            winnerPopup.classList.remove('show');
+            winnerPopup.querySelector('.winner-text').textContent = 'WINNER!'; // Reset text
+            winnerToastDisplay.textContent = ''; // Clear toast when hiding
+        }
+
+        /**
+         * Generates a winner's toast using the Gemini API.
+         */
+        async function generateWinnerToast() {
+            if (lastWinningPlayers.length === 0 || lastDrawnNumber === null) {
+                showMessageModal('No Winner', 'Cannot generate toast without a winner and a drawn number.');
+                return;
+            }
+
+            winnerToastDisplay.textContent = 'Generating toast...'; // Loading indicator
+            generateToastButton.disabled = true; // Disable button during generation
+
+            const winnerNames = lastWinningPlayers.map(p => p.name).join(' and ');
+            const prompt = `Generate a short, celebratory, and slightly humorous toast or proclamation for a beer cap game winner. The winner(s) is/are: ${winnerNames}. The winning number was ${lastDrawnNumber}. Keep it concise (max 2-3 sentences) and in the spirit of a fun bar game at a bar named Korki.`;
+
+            try {
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+                const payload = { contents: chatHistory };
+                const apiKey = ""; // Canvas will provide this at runtime
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    winnerToastDisplay.textContent = text;
+                } else {
+                    winnerToastDisplay.textContent = 'Could not generate toast. Please try again.';
+                    console.error('Gemini API response structure unexpected:', result);
+                }
+            } catch (error) {
+                winnerToastDisplay.textContent = 'Error generating toast. Please check console.';
+                console.error('Error calling Gemini API:', error);
+            } finally {
+                generateToastButton.disabled = false; // Re-enable button
+            }
+        }
+
+        /**
+         * Resets the game state (clears draws, unhighlights cards, clears assigned numbers).
+         * @param {boolean} [showMessage=true] - Whether to display a message modal.
+         */
+        function resetDraw(showMessage = true) {
+            console.log("Reset Draw initiated.");
+            stopShuffleAnimation(); // Stop any ongoing shuffle animation
+            players.forEach(player => {
+                const card = document.getElementById(`player-card-${player.id}`);
+                if (card) {
+                    card.classList.remove('winner');
+                }
+                console.log(`Player ${player.id} numbers before clearing:`, player.numbers);
+                player.numbers = []; // Clear assigned numbers
+                console.log(`Player ${player.id} numbers after clearing:`, player.numbers);
+            });
+            renderPlayerCards(); // Update UI to show empty numbers
+            console.log("Player cards re-rendered after reset.");
+            drawnNumbers.clear(); // Clear all drawn numbers
+            lastWinningPlayers = [];
+            lastDrawnNumber = null;
+            hideWinnerPopup();
+            if (showMessage) {
+                showMessageModal('Game Reset', 'All numbers cleared. Press "Shuffle Numbers" to start a new round!');
+            }
+            console.log("Reset Draw completed.");
+        }
+
+        /**
+         * Starts a completely new game.
+         */
+        function newGame() {
+            resetDraw(false); // Reset current draw without showing message
+            // Changed default player name prefix from "Player" to "ቁ-"
+            players.forEach(player => player.name = `ቁ-${player.id + 1}`); // Reset names
+            savePlayerNames(); // Save reset names
+            shuffleNumbers(); // Assign new numbers and show shuffle message
+        }
+
+        /**
+         * Prints the player cards.
+         */
+        function printPlayerCards() {
+            window.print();
+        }
+
+        // Initialize the game when the window loads
+        window.onload = initializeGame;
+    </script>
+</body>
+</html>
