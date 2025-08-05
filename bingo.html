@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Beer House Bingo</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f9f9f9; }
+    .controls { margin-bottom: 1rem; }
+    .player { border: 1px solid #ccc; padding: 0.5rem; margin-bottom: 1rem; background: #fff; }
+    table { border-collapse: collapse; margin: 0 auto; }
+    td { border: 1px solid #999; width: 40px; height: 40px; text-align: center; }
+    td.marked { background: #90ee90; }
+  </style>
+</head>
+<body>
+  <h1>Beer House Bingo</h1>
+  <div class="controls">
+    <input id="player-name" placeholder="Player name" />
+    <button onclick="addPlayer()">Add Player</button>
+    <button onclick="drawNumber()">Draw Number</button>
+    <span id="last-number"></span>
+  </div>
+  <div>Drawn numbers: <span id="drawn-numbers"></span></div>
+  <div id="players"></div>
+
+<script>
+const players = [];
+const drawnNumbers = new Set();
+function range(start, end){
+  const arr=[]; for(let i=start;i<=end;i++) arr.push(i); return arr;
+}
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()* (i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr;
+}
+function generateCard(){
+  const columns={B:range(1,15), I:range(16,30), N:range(31,45), G:range(46,60), O:range(61,75)};
+  const keys=['B','I','N','G','O'];
+  const card=[[],[],[],[],[]];
+  keys.forEach((k,col)=>{
+    const nums=shuffle(columns[k]).slice(0,5);
+    for(let row=0;row<5;row++){ card[row][col]=nums[row]; }
+  });
+  card[2][2]='FREE';
+  return card;
+}
+function addPlayer(){
+  const nameInput=document.getElementById('player-name');
+  const name=nameInput.value.trim();
+  if(!name) return;
+  const card=generateCard();
+  const id=players.length;
+  players.push({id,name,card});
+  renderPlayers();
+  nameInput.value='';
+}
+function renderPlayers(){
+  const container=document.getElementById('players');
+  container.innerHTML='';
+  players.forEach(p=>{
+    const div=document.createElement('div');
+    div.className='player';
+    const title=document.createElement('h3');
+    title.textContent=p.name;
+    div.appendChild(title);
+    const table=document.createElement('table');
+    for(let r=0;r<5;r++){
+      const tr=document.createElement('tr');
+      for(let c=0;c<5;c++){
+        const td=document.createElement('td');
+        const num=p.card[r][c];
+        td.textContent=num;
+        td.id=`p${p.id}-r${r}-c${c}`;
+        if(num==='FREE'){ td.classList.add('marked'); }
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    }
+    div.appendChild(table);
+    const btn=document.createElement('button');
+    btn.textContent='Bingo!';
+    btn.onclick=()=>checkBingo(p);
+    div.appendChild(btn);
+    container.appendChild(div);
+  });
+}
+function drawNumber(){
+  if(drawnNumbers.size>=75) return;
+  let num;
+  do { num=Math.floor(Math.random()*75)+1; } while(drawnNumbers.has(num));
+  drawnNumbers.add(num);
+  document.getElementById('last-number').textContent=`Last: ${num}`;
+  document.getElementById('drawn-numbers').textContent=Array.from(drawnNumbers).sort((a,b)=>a-b).join(', ');
+  players.forEach(p=>{
+    for(let r=0;r<5;r++){
+      for(let c=0;c<5;c++){
+        const val=p.card[r][c];
+        if(val===num){
+          document.getElementById(`p${p.id}-r${r}-c${c}`).classList.add('marked');
+        }
+      }
+    }
+  });
+}
+function checkBingo(player){
+  const card=player.card;
+  const isMarked=(r,c)=>{
+    const val=card[r][c];
+    return val==='FREE' || drawnNumbers.has(val);
+  };
+  let win=false;
+  // rows
+  for(let r=0;r<5;r++){ if([0,1,2,3,4].every(c=>isMarked(r,c))) win=true; }
+  // cols
+  for(let c=0;c<5;c++){ if([0,1,2,3,4].every(r=>isMarked(r,c))) win=true; }
+  // diagonals
+  if([0,1,2,3,4].every(i=>isMarked(i,i))) win=true;
+  if([0,1,2,3,4].every(i=>isMarked(i,4-i))) win=true;
+  alert(win? `${player.name} wins!` : 'Not a Bingo yet!');
+}
+</script>
+</body>
+</html>
